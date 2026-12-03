@@ -1,0 +1,49 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+left to right direction
+title Use Case Diagram: керований обмін е-рецептами
+actor "Лікар" as D
+actor "Фармацевт" as F
+actor "Пацієнт" as P
+actor "Адміністратор DG" as A
+actor "Планувальник" as S <<system>>
+rectangle "Система е-рецептів" {
+  usecase "UC-01 Автентифікуватися" as UC1
+  usecase "UC-02 Виписати е-рецепт" as UC2
+  usecase "UC-03 Анулювати е-рецепт" as UC3
+  usecase "UC-04 Перевірити е-рецепт\nза ID і кодом" as UC4
+  usecase "UC-05 Погасити е-рецепт" as UC5
+  usecase "UC-06 Надати / відкликати згоду" as UC6
+  usecase "UC-07 Переглянути власні рецепти" as UC7
+  usecase "UC-08 Переглянути журнал аудиту" as UC8
+  usecase "UC-09 Керувати користувачами й ролями" as UC9
+  usecase "UC-10 Закрити прострочені рецепти" as UC10
+  usecase "Перевірити згоду" as CC
+  usecase "Записати подію в аудит" as AU
+}
+D --> UC2
+D --> UC3
+D --> UC6
+F --> UC4
+F --> UC5
+P --> UC6
+P --> UC7
+A --> UC8
+A --> UC9
+S --> UC10
+UC2 ..> UC1 : <<include>>
+UC3 ..> UC1 : <<include>>
+UC4 ..> UC1 : <<include>>
+UC7 ..> UC1 : <<include>>
+UC8 ..> UC1 : <<include>>
+UC9 ..> UC1 : <<include>>
+UC5 ..> UC4 : <<include>>
+UC2 ..> CC : <<include>>
+UC2 ..> AU : <<include>>
+UC4 ..> AU : <<include>>
+UC5 ..> AU : <<include>>
+UC6 ..> AU : <<include>>
+@enduml

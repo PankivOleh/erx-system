@@ -1,0 +1,58 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+title Activity Diagram: перевірка та погашення е-рецепта (UC-04, UC-05)
+|Фармацевт|
+start
+:Ввести ID рецепта і код від пацієнта;
+|Система|
+if (Роль = Фармацевт?) then (так)
+else (ні)
+  :403, ACCESS_DENIED;
+  stop
+endif
+if (Перевірку заблоковано (3 невірні коди)?) then (так)
+  :423, CODE_INVALID;
+  stop
+endif
+if (Статус = active?) then (так)
+else (ні)
+  :Показати лише статус і дату зміни;
+  stop
+endif
+if (Хеш коду збігається?) then (так)
+else (ні)
+  :Лічильник +1, CODE_INVALID;
+  :Дані рецепта не розкриваються;
+  stop
+endif
+:Сформувати мінімальну проекцію
+(без діагнозу, медкартки, контактів);
+:PRESCRIPTION_VIEWED в аудит;
+|Фармацевт|
+:Обрати торгову назву в межах МНН
+і кількість, натиснути «Погасити»;
+|Система|
+if (Перевірка не старша за 10 хв?) then (так)
+else (ні)
+  :428, повторити UC-04;
+  stop
+endif
+if (Торгова назва і кількість коректні?) then (так)
+else (ні)
+  :VALIDATION_FAILED;
+  stop
+endif
+:Атомарно: UPDATE status = dispensed
+WHERE status = active;
+if (Оновлено 1 рядок?) then (так)
+  :Анулювати код, PRESCRIPTION_DISPENSED в аудит;
+  |Фармацевт|
+  :Відпустити препарат;
+  stop
+else (ні)
+  :DISPENSE_CONFLICT (уже погашено);
+  stop
+endif
+@enduml
