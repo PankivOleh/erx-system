@@ -1,0 +1,37 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+autonumber
+title Sequence Diagram: перевірка і погашення е-рецепта (UC-04, UC-05)
+actor "Пацієнт" as P
+actor "Фармацевт" as F
+participant "Web UI" as UI
+participant "API (FastAPI)" as API
+database "SQLite" as DB
+participant "Audit Service" as A
+P -> F : назвати ID рецепта і код
+F -> UI : ввести ID і код
+UI -> API : POST /api/pharmacy/verify
+API -> API : RBAC: роль pharmacist
+API -> DB : SELECT prescription
+alt код невірний
+  API -> DB : failed_code_attempts + 1
+  API -> A : CODE_INVALID (denied)
+  API --> UI : 404 (жодних даних рецепта)
+else код вірний і статус active
+  API -> DB : запис verifications
+  API -> A : PRESCRIPTION_VIEWED
+  API --> UI : 200 мінімальна проекція
+end
+F -> UI : обрати торгову назву, «Погасити»
+UI -> API : POST /api/pharmacy/dispense
+API -> DB : UPDATE status='dispensed' WHERE id=? AND status='active'
+alt оновлено 1 рядок
+  API -> A : PRESCRIPTION_DISPENSED
+  API --> UI : 200 погашено
+else 0 рядків (паралельне погашення)
+  API -> A : DISPENSE_CONFLICT
+  API --> UI : 409
+end
+@enduml

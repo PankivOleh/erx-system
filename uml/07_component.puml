@@ -1,0 +1,45 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+title Component Diagram
+package "Клієнт (браузер)" {
+  [UI лікаря] as U1
+  [UI фармацевта] as U2
+  [UI пацієнта] as U3
+  [UI адміністратора DG] as U4
+}
+interface "REST API /api/*" as API
+package "Сервер застосунку (FastAPI)" {
+  [Auth (JWT, bcrypt)] as AUTH
+  [RBAC Guard] as RBAC
+  [Prescription Service] as RX
+  [Pharmacy Exchange Service] as PH
+  [Consent Service] as CS
+  [Data Quality Validator (JSON Schema)] as VAL
+  [Audit Service (hash chain)] as AUD
+  [Retention Scheduler] as SCH
+}
+database "SQLite / PostgreSQL" as DB
+U1 --> API
+U2 --> API
+U3 --> API
+U4 --> API
+API --> AUTH
+API --> RBAC
+RBAC --> RX
+RBAC --> PH
+RBAC --> CS
+RX --> VAL
+RX --> CS
+PH --> CS
+RX --> AUD
+PH --> AUD
+CS --> AUD
+SCH --> RX
+RX --> DB
+PH --> DB
+CS --> DB
+AUD --> DB
+@enduml

@@ -1,0 +1,34 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+title Deployment Diagram (цільова схема)
+node "ПК лікаря (клініка)" as N1 {
+  artifact "Браузер" as B1
+}
+node "ПК фармацевта (аптека)" as N2 {
+  artifact "Браузер" as B2
+}
+node "Смартфон пацієнта" as N3 {
+  artifact "Браузер / SMS" as B3
+}
+node "Сервер оператора (Linux, Docker)" as SRV {
+  node "Nginx (TLS 1.2+)" as NG
+  node "Uvicorn" as UV {
+    artifact "erx-app (FastAPI)" as APP
+  }
+  node "Cron" as CR {
+    artifact "expire + retention job" as JOB
+  }
+}
+database "PostgreSQL (шифрування диска, щоденні копії)" as PG
+node "SMS-шлюз (зовнішній)" as SMS
+B1 --> NG : HTTPS
+B2 --> NG : HTTPS
+B3 --> NG : HTTPS
+NG --> APP : HTTP localhost
+APP --> PG : TCP 5432
+JOB --> PG
+APP --> SMS : HTTPS API
+@enduml

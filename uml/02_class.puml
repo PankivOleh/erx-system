@@ -1,0 +1,106 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+hide empty methods
+title Class Diagram: доменна модель
+class Organization {
+  id: UUID
+  name: String
+  type: clinic | pharmacy | operator
+}
+class User {
+  id: UUID
+  username: String
+  passwordHash: String
+  fullName: String
+  role: Role
+  isActive: Boolean
+  failedLogins: int
+  lockedUntil: DateTime
+  --
+  authenticate(password): Token
+}
+enum Role {
+  DOCTOR
+  PHARMACIST
+  PATIENT
+  DG_ADMIN
+}
+class Patient {
+  id: UUID
+  lastName, firstName: String
+  birthDate: Date
+  phone: String <<personal>>
+  medicalCard: Text <<health, лише клініка>>
+  --
+  maskedName(): String
+}
+class Medication {
+  inn: String
+  dosageForm: String
+  strength: String
+  tradeNames: String[]
+}
+class Prescription {
+  id: String[12]
+  quantity: int
+  dosageInstruction: String
+  diagnosisCode: String <<health>>
+  issuedAt: DateTime
+  validUntil: Date
+  status: RxStatus
+  codeHash, codeSalt: String <<confidential>>
+  failedCodeAttempts: int
+  --
+  verify(code): PharmacyView
+  dispense(tradeName, qty)
+  cancel(reason)
+  expire()
+}
+enum RxStatus {
+  ACTIVE
+  DISPENSED
+  CANCELLED
+  EXPIRED
+}
+class Consent {
+  id: UUID
+  purpose: String
+  textVersion: String
+  method: self_service | at_visit
+  status: granted | revoked
+  createdAt: DateTime
+}
+class AuditEvent {
+  seq: long
+  ts: DateTime
+  eventType: String
+  result: success | denied | error
+  reason: String
+  patientRef: Pseudonym
+  prevHash, hash: SHA-256
+  --
+  verifyChain(): Boolean
+}
+class PharmacyView <<projection>> {
+  prescriptionId
+  medication, quantity, dosage
+  patient: "Прізвище І."
+  birthYear
+  doctor, clinic, validUntil
+}
+Organization "1" -- "0..*" User : працює в
+User "0..1" -- "1" Patient : обліковий запис
+User --> Role
+Patient "1" -- "0..*" Prescription
+Patient "1" -- "0..*" Consent
+User "1" -- "0..*" Prescription : виписує (лікар)
+Organization "0..1" -- "0..*" Prescription : погашає (аптека)
+Prescription "0..*" --> "1" Medication
+Prescription --> RxStatus
+Prescription ..> PharmacyView : <<creates>>
+AuditEvent "0..*" --> "0..1" User : actor
+AuditEvent "0..*" --> "0..1" Prescription
+@enduml

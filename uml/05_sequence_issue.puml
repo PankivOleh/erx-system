@@ -1,0 +1,33 @@
+@startuml
+skinparam defaultFontName "DejaVu Sans"
+skinparam shadowing false
+skinparam dpi 150
+autonumber
+title Sequence Diagram: виписка е-рецепта (UC-02)
+actor "Лікар" as D
+participant "Web UI" as UI
+participant "API (FastAPI)" as API
+participant "RBAC Guard" as R
+participant "Consent Service" as C
+participant "Validator (JSON Schema)" as V
+database "SQLite" as DB
+participant "Audit Service" as A
+actor "Пацієнт" as P
+D -> UI : заповнити форму, «Виписати»
+UI -> API : POST /api/prescriptions (JWT)
+API -> R : require_roles("doctor")
+R --> API : OK
+API -> DB : знайти пацієнта своєї клініки
+API -> C : active_consent(patient)
+C -> DB : останній запис згоди
+C --> API : granted
+API -> V : validate(data)
+V --> API : помилок немає
+API -> API : згенерувати ID, код, salt, hash
+API -> DB : INSERT prescription (active)
+API -> A : log PRESCRIPTION_CREATED
+A -> DB : INSERT audit_log (prev_hash, hash)
+API --> UI : 201 {id, valid_until, sms}
+API ->> P : SMS: ID + код (імітація)
+UI --> D : підтвердження
+@enduml
