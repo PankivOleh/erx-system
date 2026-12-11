@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Е-рецепт: клініка → аптека</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#5d6678; --line:#d9dde5; --accent:#1f6feb; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#16213a; color:#fff; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .who { font-size:14px; opacity:.9; }
+  main { max-width:1100px; margin:20px auto; padding:0 16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; }
+  .card h2 { font-size:16px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 3px; }
+  input, select, textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; font:inherit; cursor:pointer; margin-top:10px; }
+  button.secondary { background:#eef1f6; color:var(--ink); border:1px solid var(--line); }
+  button.danger { background:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .msg { margin-top:10px; padding:8px 10px; border-radius:6px; font-size:14px; white-space:pre-wrap; }
+  .msg.ok { background:#e6f4ea; color:var(--ok); } .msg.err { background:#fde8e8; color:var(--bad); } .msg.info { background:#eef4ff; color:#0b3d91; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef1f6; }
+  .pill.active { background:#e6f4ea; color:var(--ok); } .pill.dispensed { background:#eef4ff; color:#0b3d91; }
+  .pill.cancelled, .pill.expired, .pill.denied, .pill.error { background:#fde8e8; color:var(--bad); } .pill.success { background:#e6f4ea; color:var(--ok); }
+  .demo td { font-family:ui-monospace, monospace; font-size:12px; }
+  .hidden { display:none; }
+  .sms { border:1px dashed var(--warn); background:#fff8e5; color:#6b4a00; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Е-рецепт · керований обмін клініка → аптека</h1>
+  <div class="who" id="who"></div>
+</header>
+<main id="app"></main>
+
+<script>
+const S = { token: null, me: null };
+const $ = (s, r=document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ROLE = { doctor:'Лікар', pharmacist:'Фармацевт', patient:'Пацієнт', dg_admin:'Адміністратор DG' };
+const STATUS = { active:'Активний', dispensed:'Погашений', cancelled:'Анульований', expired:'Прострочений' };
+
+async function api(path, opts={}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type':'application/json', ...(S.token ? {Authorization:'Bearer '+S.token} : {}) },
+                                body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const d = data.detail; throw new Error(typeof d === 'string' ? d : (d?.message || 'Помилка') + (d?.errors ? '\n• ' + d.errors.join('\n• ') : '') + (d?.status ? ' (статус: ' + (STATUS[d.status]||d.status) + ')' : '')); }
+  return data;
+}
+const msg = (el, text, kind='ok') => { el.innerHTML = `<div class="msg ${kind}">${esc(text)}</div>`; };
+
+function loginView() {
+  $('#who').textContent = '';
+  $('#app').innerHTML = `
+  <div class="card"><h2>Вхід у систему (UC-01)</h2>
+    <div class="row"><div><label>Логін</label><input id="u" value="doctor"></div>
+    <div><label>Пароль</label><input id="p" type="password" value="demo1234"></div></div>
+    <button id="go">Увійти</button><div id="lm"></div></div>
+  <div class="card"><h2>Демо-облікові записи (пароль demo1234)</h2>
+    <table class="demo"><tr><th>Логін</th><th>Роль</th><th>Організація</th></tr>
+    <tr><td>doctor</td><td>Лікар</td><td>Клініка «Здоров'я»</td></tr>
+    <tr><td>pharmacist</td><td>Фармацевт</td><td>Аптека №1 «Подорожник»</td></tr>
+    <tr><td>pharmacist2</td><td>Фармацевт</td><td>Аптека «Біла ромашка»</td></tr>
+    <tr><td>patient</td><td>Пацієнт</td><td>Коваленко Марія</td></tr>
+    <tr><td>patient2</td><td>Пацієнт</td><td>Шевчук Андрій (без згоди)</td></tr>
+    <tr><td>dgadmin</td><td>Адміністратор DG</td><td>Оператор системи</td></tr></table></div>`;
+  $('#go').onclick = async () => {
+    try { const r = await api('/api/auth/login', {method:'POST', body:{username:$('#u').value, password:$('#p').value}});
+          S.token = r.access_token; S.me = await api('/api/me'); render(); }
+    catch (e) { msg($('#lm'), e.message, 'err'); }
+  };
+}
+
+function render() {
+  $('#who').innerHTML = `${esc(S.me.full_name)} · <b>${ROLE[S.me.role]}</b>${S.me.organization ? ' · ' + esc(S.me.organization) : ''} <button class="secondary" id="out" style="margin:0 0 0 8px;padding:3px 10px">Вийти</button>`;
+  $('#out').onclick = () => { S.token = null; S.me = null; loginView(); };
+  ({ doctor: doctorView, pharmacist: pharmacistView, patient: patientView, dg_admin: adminView })[S.me.role]();
+}
+
+// ------------------------------------------------ Лікар
+async function doctorView() {
+  const [pats, meds] = await Promise.all([api('/api/patients'), api('/api/medications')]);
+  const def = new Date(Date.now() + 30*864e5).toISOString().slice(0,10);
+  $('#app').innerHTML = `
+  <div class="card"><h2>Виписати е-рецепт (UC-02)</h2>
+    <div class="row">
+      <div><label>Пацієнт</label><select id="pat">${pats.map(p => `<option value="${p.id}">${esc(p.last_name+' '+p.first_name)} (${p.birth_date}) ${p.has_consent ? '· згода є' : '· згоди немає'}</option>`).join('')}</select></div>
+      <div><label>Препарат (МНН, форма, дозування)</label><select id="med">${meds.map((m,i) => `<option value="${i}">${esc(m.inn)} · ${esc(m.dosage_form)} · ${esc(m.strength)}</option>`).join('')}</select></div>
+      <div><label>Кількість (уп.)</label><input id="qty" type="number" value="1"></div>
+      <div><label>Діє до</label><input id="vu" type="date" value="${def}"></div>
+      <div><label>Код МКХ-10 (не передається в аптеку)</label><input id="dx" placeholder="J20.9"></div>
+    </div>
+    <label>Спосіб застосування</label><input id="ins" value="По 1 капсулі 3 рази на день 7 днів">
+    <button id="issue">Виписати</button>
+    <button class="secondary" id="cons">Зафіксувати згоду пацієнта на прийомі (UC-06 AC1)</button>
+    <button class="secondary" id="card">Переглянути медкартку</button>
+    <div id="im"></div></div>
+  <div class="card"><h2>Мої виписані рецепти</h2><div id="list"></div></div>`;
+  $('#issue').onclick = async () => {
+    const m = meds[$('#med').value];
+    const body = { patient_id:$('#pat').value, medication_inn:m.inn, dosage_form:m.dosage_form, strength:m.strength,
+                   quantity:Number($('#qty').value), dosage_instruction:$('#ins').value, valid_until:$('#vu').value };
+    if ($('#dx').value) body.diagnosis_code = $('#dx').value;
+    try { const r = await api('/api/prescriptions', {method:'POST', body});
+          $('#im').innerHTML = `<div class="msg ok">Рецепт ${esc(r.prescription_id)} виписано, діє до ${esc(r.valid_until)}.</div>
+            <div class="msg sms">Імітація SMS на ${esc(r.sms_simulation.to)}:\n${esc(r.sms_simulation.text)}</div>`; loadList(); }
+    catch (e) { msg($('#im'), e.message, 'err'); }
+  };
+  $('#cons').onclick = async () => {
+    try { await api('/api/consent', {method:'POST', body:{action:'grant', patient_id:$('#pat').value}}); msg($('#im'), 'Згоду зафіксовано (спосіб: на прийомі).'); doctorView(); }
+    catch (e) { msg($('#im'), e.message, 'err'); }
+  };
+  $('#card').onclick = async () => {
+    try { const c = await api(`/api/patients/${$('#pat').value}/medical-card`); msg($('#im'), 'Медкартка (бачить лише лікар):\n' + c.medical_card, 'info'); }
+    catch (e) { msg($('#im'), e.message, 'err'); }
+  };
+  async function loadList() {
+    const rows = await api('/api/prescriptions');
+    $('#list').innerHTML = rows.length ? `<table><tr><th>ID</th><th>Пацієнт</th><th>Препарат</th><th>К-сть</th><th>Діє до</th><th>Статус</th><th></th></tr>
+      ${rows.map(r => `<tr><td>${r.id}</td><td>${esc(r.patient)}</td><td>${esc(r.medication_inn+' '+r.strength)}</td><td>${r.quantity}</td><td>${r.valid_until}</td>
+        <td><span class="pill ${r.status}">${STATUS[r.status]}</span></td>
+        <td>${r.status==='active' ? `<button class="danger" style="margin:0;padding:3px 8px" data-c="${r.id}">Анулювати</button>` : ''}</td></tr>`).join('')}</table>` : 'Ще немає рецептів.';
+    $('#list').querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+      const reason = prompt('Причина анулювання'); if (!reason) return;
+      try { await api(`/api/prescriptions/${b.dataset.c}/cancel`, {method:'POST', body:{reason}}); loadList(); } catch (e) { alert(e.message); }
+    });
+  }
+  loadList();
+}
+
+// ------------------------------------------------ Фармацевт
+function pharmacistView() {
+  $('#app').innerHTML = `
+  <div class="card"><h2>Перевірити е-рецепт (UC-04)</h2>
+    <div class="row"><div><label>ID рецепта</label><input id="rid" placeholder="12 символів"></div>
+    <div><label>Код підтвердження від пацієнта</label><input id="code" placeholder="4 цифри"></div></div>
+    <button id="ver">Перевірити</button>
+    <button class="secondary" id="mc">Спробувати відкрити медкартку пацієнта</button>
+    <div id="vm"></div></div>
+  <div class="card hidden" id="rxcard"><h2>Дані рецепта для аптеки</h2><div id="rx"></div></div>`;
+  $('#ver').onclick = async () => {
+    try { const r = await api('/api/pharmacy/verify', {method:'POST', body:{prescription_id:$('#rid').value, code:$('#code').value}});
+          $('#vm').innerHTML = ''; showRx(r); }
+    catch (e) { msg($('#vm'), e.message, 'err'); $('#rxcard').classList.add('hidden'); }
+  };
+  $('#mc').onclick = async () => {
+    try { await api('/api/patients/pat-0001/medical-card'); } catch (e) { msg($('#vm'), 'Сервер відповів: ' + e.message + '\n(медкартка — особлива категорія даних, аптеці недоступна; подію записано в аудит)', 'err'); }
+  };
+  function showRx(r) {
+    $('#rxcard').classList.remove('hidden');
+    $('#rx').innerHTML = `<table>
+      <tr><th>ID</th><td>${r.prescription_id}</td></tr><tr><th>Препарат</th><td>${esc(r.medication_inn)} · ${esc(r.dosage_form)} · ${esc(r.strength)}</td></tr>
+      <tr><th>Кількість</th><td>${r.quantity}</td></tr><tr><th>Спосіб застосування</th><td>${esc(r.dosage_instruction)}</td></tr>
+      <tr><th>Пацієнт</th><td>${esc(r.patient)}, ${r.patient_birth_year} р.н.</td></tr><tr><th>Лікар / клініка</th><td>${esc(r.doctor)} · ${esc(r.clinic)}</td></tr>
+      <tr><th>Діє до</th><td>${r.valid_until}</td></tr></table>
+      <div class="row"><div><label>Відпущений препарат</label><select id="tn">${r.allowed_trade_names.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
+      <div><label>Кількість</label><input id="dq" type="number" value="${r.quantity}"></div></div>
+      <button id="disp">Погасити рецепт (UC-05)</button><div id="dm"></div>`;
+    $('#disp').onclick = async () => {
+      try { const d = await api('/api/pharmacy/dispense', {method:'POST', body:{prescription_id:r.prescription_id, trade_name:$('#tn').value, quantity:Number($('#dq').value)}});
+            msg($('#dm'), `Рецепт ${d.prescription_id} погашено.`); $('#disp').disabled = true; }
+      catch (e) { msg($('#dm'), e.message, 'err'); }
+    };
+  }
+}
+
+// ------------------------------------------------ Пацієнт
+async function patientView() {
+  const [c, rows] = await Promise.all([api('/api/consent'), api('/api/patient/prescriptions')]);
+  $('#app').innerHTML = `
+  <div class="card"><h2>Моя згода на обмін даними (UC-06)</h2>
+    <p>Мета: ${esc(c.purpose)} (версія тексту ${esc(c.version)}).<br>Стан: <b>${c.active ? 'надано' : 'не надано / відкликано'}</b></p>
+    <button id="g">Надати згоду</button> <button class="danger" id="r">Відкликати згоду</button><div id="cm"></div>
+    ${c.history.length ? `<table><tr><th>Коли</th><th>Дія</th><th>Спосіб</th></tr>${c.history.map(h => `<tr><td>${h.created_at}</td><td>${h.status==='granted'?'надано':'відкликано'}</td><td>${h.method==='at_visit'?'на прийомі':'самостійно'}</td></tr>`).join('')}</table>` : ''}</div>
+  <div class="card"><h2>Мої е-рецепти (UC-07)</h2>${rows.length ? `<table><tr><th>ID</th><th>Препарат</th><th>Застосування</th><th>Діє до</th><th>Статус</th><th></th></tr>
+    ${rows.map(r => `<tr><td>${r.id}</td><td>${esc(r.medication_inn+' '+r.strength)} × ${r.quantity}</td><td>${esc(r.dosage_instruction)}</td><td>${r.valid_until}</td>
+    <td><span class="pill ${r.status}">${STATUS[r.status]}</span></td><td>${r.status==='active'?`<button class="secondary" style="margin:0;padding:3px 8px" data-n="${r.id}">Новий код</button>`:''}</td></tr>`).join('')}</table>` : 'Рецептів немає.'}<div id="pm"></div></div>`;
+  const ch = async a => { try { await api('/api/consent', {method:'POST', body:{action:a}}); patientView(); } catch (e) { msg($('#cm'), e.message, 'err'); } };
+  $('#g').onclick = () => ch('grant'); $('#r').onclick = () => ch('revoke');
+  $('#app').querySelectorAll('[data-n]').forEach(b => b.onclick = async () => {
+    try { const r = await api(`/api/patient/prescriptions/${b.dataset.n}/new-code`, {method:'POST'}); $('#pm').innerHTML = `<div class="msg sms">${esc(r.sms_simulation.text)}</div>`; }
+    catch (e) { msg($('#pm'), e.message, 'err'); }
+  });
+}
+
+// ------------------------------------------------ Адміністратор DG
+async function adminView() {
+  $('#app').innerHTML = `
+  <div class="card"><h2>Журнал аудиту (UC-08)</h2>
+    <div class="row"><div><label>Тип події</label><select id="et"><option value="">усі</option>${['LOGIN_SUCCESS','LOGIN_FAILED','PRESCRIPTION_CREATED','PRESCRIPTION_VIEWED','PRESCRIPTION_DISPENSED','PRESCRIPTION_CANCELLED','PRESCRIPTION_EXPIRED','CONSENT_GRANTED','CONSENT_REVOKED','CONSENT_MISSING','ACCESS_DENIED','CODE_INVALID','VALIDATION_FAILED','DISPENSE_CONFLICT','MEDICAL_CARD_VIEWED','AUDIT_VIEWED'].map(t=>`<option>${t}</option>`).join('')}</select></div>
+    <div><label>Результат</label><select id="rs"><option value="">усі</option><option value="success">успіх</option><option value="denied">відмова</option><option value="error">помилка</option></select></div>
+    <div><label>ID рецепта (lineage)</label><input id="pr"></div></div>
+    <button id="f">Показати</button> <button class="secondary" id="v">Перевірити цілісність ланцюжка</button>
+    <button class="secondary" id="x">Запустити закриття прострочених (UC-10)</button><div id="am"></div><div id="log"></div></div>
+  <div class="card"><h2>Користувачі та ролі (UC-09)</h2><div id="users"></div></div>`;
+  const load = async () => {
+    const q = new URLSearchParams(); if ($('#et').value) q.set('event_type', $('#et').value); if ($('#rs').value) q.set('result', $('#rs').value); if ($('#pr').value) q.set('prescription_id', $('#pr').value.trim().toUpperCase());
+    const rows = await api('/api/audit?' + q);
+    $('#log').innerHTML = `<table><tr><th>#</th><th>Час (UTC)</th><th>Подія</th><th>Роль</th><th>Організація</th><th>Рецепт</th><th>Пацієнт (псевдонім)</th><th>Результат</th><th>Деталі</th></tr>
+      ${rows.map(r => `<tr><td>${r.seq}</td><td>${r.ts.replace('T',' ').slice(0,19)}</td><td>${r.event_type}</td><td>${ROLE[r.role]||'система'}</td><td>${esc(r.org_id||'')}</td><td>${esc(r.prescription_id||'')}</td><td>${esc(r.patient_ref||'')}</td>
+      <td><span class="pill ${r.result}">${r.result}</span></td><td>${esc(r.reason||'')}</td></tr>`).join('')}</table>`;
+  };
+  $('#f').onclick = load;
+  $('#v').onclick = async () => { const r = await api('/api/audit/verify'); msg($('#am'), r.valid ? `Ланцюжок цілісний: перевірено ${r.checked} записів.` : `Порушення цілісності на записі #${r.broken_at_seq}!`, r.valid ? 'ok' : 'err'); };
+  $('#x').onclick = async () => { const r = await api('/api/admin/expire', {method:'POST'}); msg($('#am'), `Переведено в «Прострочений»: ${r.expired}.`, 'info'); load(); };
+  const users = await api('/api/admin/users');
+  $('#users').innerHTML = `<table><tr><th>Логін</th><th>ПІБ</th><th>Роль</th><th>Організація</th><th>Активний</th></tr>${users.map(u => `<tr><td>${u.username}</td><td>${esc(u.full_name)}</td><td>${ROLE[u.role]}</td><td>${esc(u.organization||'')}</td><td>${u.is_active?'так':'ні'}</td></tr>`).join('')}</table>`;
+  load();
+}
+
+loginView();
+</script>
+</body>
+</html>
